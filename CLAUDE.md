@@ -100,10 +100,10 @@ docker run -d \
   --network coolify \
   -p 26666:25565 \
   -e EULA=TRUE \
-  -e TYPE=VANILLA \
+  -e TYPE=FABRIC \
   -e VERSION=26.2 \
   -e ONLINE_MODE=FALSE \
-  -e MEMORY=3G \
+  -e MEMORY=4G \
   -e USE_AIKAR_FLAGS=true \
   -e ENABLE_RCON=true \
   -e RCON_PORT=25575 \
