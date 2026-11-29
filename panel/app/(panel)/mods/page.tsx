@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
-import { Package, Loader2, HardDrive, Upload } from "lucide-react";
+import { Package, Loader2, HardDrive, Upload, Trash2, Check, AlertCircle } from "lucide-react";
+import DeleteModModal, { ModTarget } from "@/components/DeleteModModal";
+import { cleanModName } from "@/lib/mod-utils";
 
 interface ModInfo {
   filename: string;
@@ -14,20 +16,17 @@ function fmtSize(b: number): string {
   return `${Math.round(b / 1024)} KB`;
 }
 
-function cleanName(filename: string): string {
-  return filename
-    .replace(/\.jar(\.disabled)?$/, "")
-    .replace(/[-_](\d+\.)+\d+.*$/, "")
-    .replace(/[-_]/g, " ")
-    .replace(/\b\w/g, (c) => c.toUpperCase());
-}
-
 export default function ModsPage() {
   const [mods, setMods] = useState<ModInfo[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [uploadMsg, setUploadMsg] = useState("");
   const [uploadMsgOk, setUploadMsgOk] = useState(true);
+  const [selectedMod, setSelectedMod] = useState<ModInfo | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [actionMsg, setActionMsg] = useState("");
+  const [actionMsgOk, setActionMsgOk] = useState(true);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const refresh = async () => {
@@ -41,6 +40,34 @@ export default function ModsPage() {
   }, []);
 
   const enabled = mods.filter((m) => m.enabled).length;
+
+  async function confirmDelete() {
+    if (!selectedMod) return;
+    setDeleting(true);
+    setDeleteError(null);
+    try {
+      const r = await fetch("/api/server/mods", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ filename: selectedMod.filename }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        setDeleteError(d.error || "Failed to delete mod");
+        setDeleting(false);
+      } else {
+        const deletedFile = selectedMod.filename;
+        setSelectedMod(null);
+        setDeleting(false);
+        setActionMsg(`Deleted "${deletedFile}" from disk · Server restart is required for changes to fully take effect.`);
+        setActionMsgOk(true);
+        refresh();
+      }
+    } catch (err: any) {
+      setDeleteError(err?.message || "Failed to delete mod");
+      setDeleting(false);
+    }
+  }
 
   async function uploadMod(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -56,6 +83,7 @@ export default function ModsPage() {
     }
     setUploading(true);
     setUploadMsg("");
+    setActionMsg("");
     const form = new FormData();
     form.append("mod", file);
     try {
@@ -88,6 +116,26 @@ export default function ModsPage() {
           {mods.length > enabled && <> · <span style={{ color: "var(--warn)" }}>{mods.length - enabled}</span> disabled</>}
         </p>
       </div>
+
+      {actionMsg && (
+        <div
+          style={{
+            marginBottom: 16,
+            fontSize: 13,
+            padding: "10px 14px",
+            borderRadius: "var(--radius-sm)",
+            background: actionMsgOk ? "var(--accent-dim)" : "var(--danger-glow)",
+            border: `1px solid ${actionMsgOk ? "rgba(34,211,160,0.25)" : "rgba(244,100,95,0.25)"}`,
+            color: actionMsgOk ? "var(--accent)" : "var(--danger)",
+            display: "flex",
+            alignItems: "center",
+            gap: 8,
+          }}
+        >
+          {actionMsgOk ? <Check size={14} style={{ flexShrink: 0 }} /> : <AlertCircle size={14} style={{ flexShrink: 0 }} />}
+          <span>{actionMsg}</span>
+        </div>
+      )}
 
       {loading && (
         <div style={{ color: "var(--text-dim)", display: "flex", alignItems: "center", gap: 8 }}>
@@ -132,7 +180,7 @@ export default function ModsPage() {
               </div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 2 }}>
-                  {cleanName(mod.filename)}
+                  {cleanModName(mod.filename)}
                 </div>
                 <div style={{ fontFamily: "var(--mono)", fontSize: 11, color: "var(--text-dim)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {mod.filename}
@@ -147,6 +195,23 @@ export default function ModsPage() {
                   <span className="dot" />
                   {mod.enabled ? "Active" : "Disabled"}
                 </span>
+                <button
+                  type="button"
+                  className="btn-icon"
+                  style={{
+                    color: "var(--danger)",
+                    marginLeft: 2,
+                  }}
+                  title={`Delete ${mod.filename}`}
+                  aria-label={`Delete ${mod.filename}`}
+                  disabled={deleting}
+                  onClick={() => {
+                    setSelectedMod(mod);
+                    setDeleteError(null);
+                  }}
+                >
+                  <Trash2 size={14} />
+                </button>
               </div>
             </div>
           ))}
@@ -200,6 +265,20 @@ export default function ModsPage() {
           </div>
         </div>
       </div>
+
+      <DeleteModModal
+        isOpen={selectedMod !== null}
+        mod={selectedMod}
+        isDeleting={deleting}
+        error={deleteError}
+        onClose={() => {
+          if (!deleting) {
+            setSelectedMod(null);
+            setDeleteError(null);
+          }
+        }}
+        onConfirm={confirmDelete}
+      />
 
       <style>{`
         @keyframes spin { to { transform: rotate(360deg); } }
