@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useCallback } from "react";
-import { Terminal, Send, Wifi, WifiOff, Trash2 } from "lucide-react";
+import { Terminal, Send, Wifi, WifiOff, Trash2, Copy, Check } from "lucide-react";
 
 interface Line {
   id: number;
@@ -20,6 +20,7 @@ export default function ConsolePage() {
   const [cmd, setCmd] = useState("");
   const [history, setHistory] = useState<string[]>([]);
   const [histIdx, setHistIdx] = useState(-1);
+  const [copied, setCopied] = useState(false);
   const counter = useRef(0);
   const boxRef = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
@@ -90,6 +91,29 @@ export default function ConsolePage() {
     }
   }
 
+  async function copyLogs() {
+    if (lines.length === 0) return;
+    const text = lines.map((l) => l.text).join("\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Fallback for environments where clipboard API is unavailable.
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    }
+  }
+
   return (
     <div className="animate-in">
       <div className="page-header">
@@ -112,14 +136,26 @@ export default function ConsolePage() {
               </span>
             </p>
           </div>
-          <button
-            className="btn-ghost"
-            onClick={() => setLines([])}
-            style={{ padding: "8px 14px" }}
-          >
-            <Trash2 size={14} />
-            Clear
-          </button>
+          <div style={{ display: "flex", gap: 8 }}>
+            <button
+              className="btn-ghost"
+              onClick={copyLogs}
+              disabled={lines.length === 0}
+              title="Copy all visible logs to clipboard"
+              style={{ padding: "8px 14px" }}
+            >
+              {copied ? <Check size={14} /> : <Copy size={14} />}
+              {copied ? "Copied!" : "Copy Logs"}
+            </button>
+            <button
+              className="btn-ghost"
+              onClick={() => setLines([])}
+              style={{ padding: "8px 14px" }}
+            >
+              <Trash2 size={14} />
+              Clear
+            </button>
+          </div>
         </div>
       </div>
 
